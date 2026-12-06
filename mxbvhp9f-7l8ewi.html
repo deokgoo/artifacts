@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스톱워치</title>
+<style>
+  :root{
+    --bg:#0f1220;
+    --card:#181c2f;
+    --accent:#5eead4;
+    --accent2:#818cf8;
+    --text:#e8ecf5;
+    --muted:#8b93ad;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    min-height:100vh;
+    display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(1200px 600px at 50% -10%, #23285a 0%, var(--bg) 60%);
+    font-family:"Pretendard","Apple SD Gothic Neo","Segoe UI",sans-serif;
+    color:var(--text);
+    padding:24px;
+  }
+  .card{
+    width:100%;max-width:420px;
+    background:var(--card);
+    border:1px solid rgba(255,255,255,.07);
+    border-radius:24px;
+    padding:32px 28px;
+    box-shadow:0 30px 60px rgba(0,0,0,.45);
+  }
+  h1{font-size:16px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted);text-align:center;font-weight:600}
+  .time{
+    font-variant-numeric:tabular-nums;
+    font-size:clamp(40px,13vw,60px);
+    font-weight:700;
+    text-align:center;
+    margin:18px 0 4px;
+    letter-spacing:-1px;
+  }
+  .ms{font-size:.45em;color:var(--accent);margin-left:4px}
+  .bar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden;margin-bottom:24px}
+  .bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .1s linear}
+  .controls{display:flex;gap:10px;justify-content:center;margin-bottom:22px}
+  button{
+    flex:1;
+    padding:14px 0;
+    border:none;border-radius:14px;
+    font-size:15px;font-weight:600;
+    cursor:pointer;
+    color:var(--text);
+    background:rgba(255,255,255,.08);
+    transition:transform .12s ease, filter .12s ease, opacity .12s;
+  }
+  button:hover{filter:brightness(1.15)}
+  button:active{transform:scale(.96)}
+  button.primary{background:linear-gradient(135deg,var(--accent),#2dd4bf);color:#06231f}
+  button:disabled{opacity:.35;cursor:not-allowed;filter:none}
+  .laps{list-style:none;max-height:220px;overflow-y:auto;border-top:1px solid rgba(255,255,255,.07)}
+  .laps::-webkit-scrollbar{width:6px}
+  .laps::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:3px}
+  .laps li{
+    display:flex;justify-content:space-between;
+    padding:11px 4px;font-size:14px;
+    border-bottom:1px solid rgba(255,255,255,.05);
+    font-variant-numeric:tabular-nums;
+  }
+  .laps li span:first-child{color:var(--muted)}
+  .laps li.fast span:nth-child(2){color:#4ade80}
+  .laps li.slow span:nth-child(2){color:#f87171}
+  .empty{text-align:center;color:var(--muted);font-size:13px;padding:18px 0}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Stopwatch</h1>
+  <div class="time" id="display">00:00:00<span class="ms">.00</span></div>
+  <div class="bar"><i id="progress"></i></div>
+
+  <div class="controls">
+    <button class="primary" id="toggle">시작</button>
+    <button id="lap" disabled>랩</button>
+    <button id="reset" disabled>리셋</button>
+  </div>
+
+  <ul class="laps" id="laps"><li class="empty">아직 기록이 없습니다</li></ul>
+</div>
+
+<script>
+const display=document.getElementById('display'),
+      toggle=document.getElementById('toggle'),
+      lapBtn=document.getElementById('lap'),
+      resetBtn=document.getElementById('reset'),
+      lapsEl=document.getElementById('laps'),
+      progress=document.getElementById('progress');
+
+let running=false, elapsed=0, startTs=0, raf=null, laps=[], lastLap=0;
+
+function fmt(ms){
+  const h=Math.floor(ms/3600000),
+        m=Math.floor(ms/60000)%60,
+        s=Math.floor(ms/1000)%60,
+        cs=Math.floor(ms/10)%100;
+  const p=n=>String(n).padStart(2,'0');
+  return `${p(h)}:${p(m)}:${p(s)}<span class="ms">.${p(cs)}</span>`;
+}
+
+function render(){
+  const total = elapsed + (running ? performance.now()-startTs : 0);
+  display.innerHTML = fmt(total);
+  progress.style.width = ((total%60000)/60000*100)+'%';
+  if(running) raf=requestAnimationFrame(render);
+}
+
+function start(){
+  running=true; startTs=performance.now();
+  toggle.textContent='정지';
+  toggle.classList.remove('primary');
+  lapBtn.disabled=false; resetBtn.disabled=false;
+  render();
+}
+function stop(){
+  running=false;
+  elapsed += performance.now()-startTs;
+  cancelAnimationFrame(raf);
+  toggle.textContent='시작';
+  toggle.classList.add('primary');
+  lapBtn.disabled=true;
+  render();
+}
+function reset(){
+  stop();
+  elapsed=0; laps=[]; lastLap=0;
+  progress.style.width='0';
+  display.innerHTML=fmt(0);
+  renderLaps();
+  resetBtn.disabled=true;
+}
+function addLap(){
+  const total = elapsed + (performance.now()-startTs);
+  laps.push(total-lastLap); lastLap=total;
+  renderLaps();
+}
+function renderLaps(){
+  if(!laps.length){lapsEl.innerHTML='<li class="empty">아직 기록이 없습니다</li>';return;}
+  const diffs=laps.slice(1).map((v,i)=>v-laps[i]);
+  const min=Math.min(...diffs), max=Math.max(...diffs);
+  lapsEl.innerHTML = laps.map((v,i)=>{
+    let cls='';
+    if(i>0 && laps.length>2){
+      if(v-laps[i-1]===min && min!==max) cls='fast';
+      else if(v-laps[i-1]===max && min!==max) cls='slow';
+    }
+    return `<li class="${cls}"><span>랩 ${i+1}</span><span>+${fmt(laps[i]).replace(/<[^>]+>/g,'')}</span><span>${fmt(v)}</span></li>`;
+  }).join('');
+}
+
+toggle.onclick=()=>running?stop():start();
+lapBtn.onclick=addLap;
+resetBtn.onclick=reset;
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();toggle.click();}
+  if(e.code==='Enter'&&running){e.preventDefault();addLap();}
+  if(e.code==='Escape'){reset();}
+});
+</script>
+</body>
+</html>
